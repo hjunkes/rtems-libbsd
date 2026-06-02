@@ -116,42 +116,19 @@ rtems_bsd_iface_get(const char *name, struct rtems_bsd_iface *iface)
 int
 rtems_bsd_iface_link_state(const char *name, bool *state)
 {
-	struct rtems_bsd_iface iface;
-	struct ifmediareq ifmr;
-	int s;
-	int rc;
-
-	*state = false;
-
-	rc = rtems_bsd_iface_get(name, &iface);
-	if (rc < 0) {
-		return -1;
-	}
-
-	s = socket(iface.ifr.ifr_addr.sa_family, SOCK_DGRAM, 0);
-	if (s < 0) {
-		if (RTEMS_BSD_IFACE_TRACE) {
-			printf("bsd: iface: link state: socket open failed: %s\n", strerror(errno));
-		}
-		return -1;
-	}
-
-	memset(&ifmr, 0, sizeof(ifmr));
-        strlcpy(ifmr.ifm_name, name, sizeof(ifmr.ifm_name));
-
-        rc = ioctl(s, SIOCGIFMEDIA, (caddr_t)&ifmr);
-	close(s);
-
-	if (rc < 0) {
-		if (RTEMS_BSD_IFACE_TRACE) {
-			printf("bsd: iface: link state: socket ioctl failed: %s\n", strerror(errno));
-		}
-		return -1;
-	}
-
-	if ((ifmr.ifm_status & IFM_AVALID) != 0) {
-		*state = (ifmr.ifm_status & IFM_ACTIVE) != 0;
-	}
-
-	return 0;
+    struct ifmediareq ifmr;
+    int s;
+    int rc;
+    *state = false;
+    s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0)
+        return -1;
+    memset(&ifmr, 0, sizeof(ifmr));
+    strlcpy(ifmr.ifm_name, name, sizeof(ifmr.ifm_name));
+    rc = ioctl(s, SIOCGIFMEDIA, (caddr_t)&ifmr);
+    close(s);
+    if (rc < 0)
+        return -1;
+    *state = (ifmr.ifm_status & IFM_ACTIVE) != 0;
+    return 0;
 }

@@ -1176,7 +1176,7 @@ rtems_dhcpcd_start(const rtems_dhcpcd_config *config)
 		}
 
 		sc = rtems_task_create(rtems_build_name('D', 'H', 'C', 'P'), priority,
-		    2 * RTEMS_MINIMUM_STACK_SIZE, RTEMS_DEFAULT_MODES,
+		    8 * RTEMS_MINIMUM_STACK_SIZE, RTEMS_DEFAULT_MODES,
 		    RTEMS_FLOATING_POINT, &id);
 		if (sc == RTEMS_SUCCESSFUL) {
 			dhcpcd_initialized = true;

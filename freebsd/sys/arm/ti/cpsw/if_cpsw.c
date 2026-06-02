@@ -74,8 +74,8 @@
 #include <net/if_media.h>
 #include <net/if_types.h>
 
-#include <dev/extres/syscon/syscon.h>
-#include <rtems/bsd/local/syscon_if.h>
+//#include <dev/extres/syscon/syscon.h>
+//#include <rtems/bsd/local/syscon_if.h>
 #include <arm/ti/am335x/am335x_scm.h>
 
 #include <dev/mii/mii.h>
@@ -1006,8 +1006,6 @@ cpswp_attach(device_t dev)
 	struct cpswp_softc *sc;
 	uint32_t reg;
 	uint8_t mac_addr[ETHER_ADDR_LEN];
-	phandle_t opp_table;
-	struct syscon *syscon;
 
 	sc = device_get_softc(dev);
 	sc->dev = dev;
@@ -1045,37 +1043,25 @@ cpswp_attach(device_t dev)
 	if_setsendqlen(ifp, sc->swsc->tx.queue_slots);
 	if_setsendqready(ifp);
 
-	/* FIXME: For now; Go and kidnap syscon from opp-table */
-	/* ti,cpsw actually have an optional syscon reference but only for am33xx?? */
-	opp_table = OF_finddevice("/opp-table");
-	if (opp_table == -1) {
-		device_printf(dev, "Cant find /opp-table\n");
-		cpswp_detach(dev);
-		return (ENXIO);
-	}
-	if (!OF_hasprop(opp_table, "syscon")) {
-		device_printf(dev, "/opp-table doesnt have required syscon property\n");
-		cpswp_detach(dev);
-		return (ENXIO);
-	}
-	if (syscon_get_by_ofw_property(dev, opp_table, "syscon", &syscon) != 0) {
-		device_printf(dev, "Failed to get syscon\n");
-		cpswp_detach(dev);
-		return (ENXIO);
-	}
+        /* Read MAC from AM335x SCM e-fuse registers directly (base 0x44E10000) */
+	{
+		volatile uint32_t *scm_base =
+		    (volatile uint32_t *)0x44E10000;
+                uint32_t hi = scm_base[SCM_MAC_ID0_LO / 4 + sc->unit * 2];
+		uint32_t lo = scm_base[SCM_MAC_ID0_HI / 4 + sc->unit * 2];
+		device_printf(dev, "SCM raw: lo=0x%08x hi=0x%08x unit=%d\n",
+		    lo, hi, sc->unit);
+		mac_addr[0] =  lo        & 0xFF;
+		mac_addr[1] = (lo >>  8) & 0xFF;
+		mac_addr[2] = (lo >> 16) & 0xFF;
+		mac_addr[3] = (lo >> 24) & 0xFF;
+		mac_addr[4] =  hi        & 0xFF;
+		mac_addr[5] = (hi >>  8) & 0xFF;
 
-	/* Get high part of MAC address from control module (mac_id[0|1]_hi) */
-	reg = SYSCON_READ_4(syscon, SCM_MAC_ID0_HI + sc->unit * 8);
-	mac_addr[0] = reg & 0xFF;
-	mac_addr[1] = (reg >>  8) & 0xFF;
-	mac_addr[2] = (reg >> 16) & 0xFF;
-	mac_addr[3] = (reg >> 24) & 0xFF;
-
-	/* Get low part of MAC address from control module (mac_id[0|1]_lo) */
-	reg = SYSCON_READ_4(syscon, SCM_MAC_ID0_LO + sc->unit * 8);
-	mac_addr[4] = reg & 0xFF;
-	mac_addr[5] = (reg >>  8) & 0xFF;
-
+		device_printf(dev, "MAC from SCM e-fuse: %02x:%02x:%02x:%02x:%02x:%02x\n",
+		    mac_addr[0], mac_addr[1], mac_addr[2],
+		    mac_addr[3], mac_addr[4], mac_addr[5]);
+	}
 	error = mii_attach(dev, &sc->miibus, ifp, cpswp_ifmedia_upd,
 	    cpswp_ifmedia_sts, BMSR_DEFCAPMASK, sc->phy, MII_OFFSET_ANY, 0);
 	if (error) {
