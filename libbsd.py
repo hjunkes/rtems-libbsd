@@ -42,7 +42,10 @@ _defaults = {
     #
     # Global defines, added to the build of all files
     #
-    'defines': ['FDT=1'],
+    'defines': {
+        'defaults': ['FDT=1'],
+        'aarch64': ['INTRNG=1'],
+    },
 
     #
     # Compile flags
@@ -54,8 +57,8 @@ _defaults = {
     'common-warnings' : ['-Wall',
                          '-Wno-format',
                          '-Wno-pointer-sign'],
-    'common-no-warnings': ['-w', '-Wno-implicit-function-declaration'],
-    'cflags': [],
+    'common-no-warnings': ['-w'],
+    'cflags': ['-Wno-implicit-function-declaration'],
     'cxxflags': [],
 
     #
@@ -185,7 +188,7 @@ class rtems(builder.Module):
                 'local/ofw_if.c',
                 'local/pcib_if.c',
                 'local/pci_if.c',
-                'local/pic_if.c',
+                'local/msi_if.c',
                 'local/syscon_if.c',
                 'local/xdma_if.c',
                 'local/usb_if.c',
@@ -281,6 +284,7 @@ class rtems(builder.Module):
                 'rtems/rtems-bsd-ifconfig.c',
                 'rtems/rtems-bsd-iface.c',
                 'rtems/rtems-bsd-ifconfig-lo0.c',
+                'rtems/rtems-bsd-rc-conf-env.c',
                 'rtems/rtems-bsd-rc-conf-net.c',
                 'rtems/rtems-bsd-rc-conf-pf.c',
                 'rtems/rtems-bsd-rc-conf.c',
@@ -345,6 +349,21 @@ class rtems(builder.Module):
                                           mm.generator['convert'](),
                                           mm.generator['convert'](),
                                           mm.generator['yacc']('_nsyy', 'nsparser.h')))
+        self.addCPUDependentRTEMSSourceFiles(
+            [ 'aarch64' ],
+            [
+                'local/pic_if.c',
+                'rtems/rtems-kernel-root-pic.c',
+            ],
+            mm.generator['source']()
+        )
+        self.addCPUDependentRTEMSSourceFiles(
+            [ 'powerpc' ],
+            [
+                'powerpc/pic_if.c',
+            ],
+            mm.generator['source']()
+        )
 
 
 #
@@ -620,6 +639,13 @@ class base(builder.Module):
                 'sys/vm/uma_core.c',
                 'sys/vm/uma_dbg.c',
                 'sys/vm/vm_meter.c',
+            ],
+            mm.generator['source']()
+        )
+        self.addCPUDependentFreeBSDSourceFiles(
+            [ 'aarch64' ],
+            [
+                'sys/kern/subr_intr.c',
             ],
             mm.generator['source']()
         )
@@ -3053,25 +3079,35 @@ class pci(builder.Module):
         mm = self.manager
         self.addKernelSpaceSourceFiles(
             [
-                'sys/dev/pci/pcib_support.c',
+                'sys/dev/ofw/ofw_pcib.c',
                 'sys/dev/pci/pci.c',
+                'sys/dev/pci/pci_host_generic.c',
+                'sys/dev/pci/pci_host_generic_fdt.c',
                 'sys/dev/pci/pci_pci.c',
                 'sys/dev/pci/pci_subr.c',
                 'sys/dev/pci/pci_user.c',
-                'sys/dev/ofw/ofw_pcib.c',
+                'sys/dev/pci/pcib_support.c',
             ],
             mm.generator['source']()
         )
         self.addKernelSpaceHeaderFiles(
             [
                 'sys/dev/ofw/ofwpci.h',
-                'sys/dev/pci/pcib_private.h',
+                'sys/dev/pci/pci_host_generic.h',
+                'sys/dev/pci/pci_host_generic_fdt.h',
                 'sys/dev/pci/pci_private.h',
+                'sys/dev/pci/pcib_private.h',
                 'sys/dev/pci/pcireg.h',
                 'sys/dev/pci/pcivar.h',
                 'sys/dev/pci/pcivar.h',
                 'sys/powerpc/mpc85xx/mpc85xx.h',
             ]
+        )
+        self.addRTEMSKernelSourceFiles(
+            [
+                'local/msi_if.c',
+            ],
+            mm.generator['source']()
         )
         self.addCPUDependentFreeBSDHeaderFiles(
             [
@@ -3082,6 +3118,7 @@ class pci(builder.Module):
                 'sys/powerpc/include/platformvar.h',
                 'sys/powerpc/include/hid.h',
                 'sys/powerpc/include/pio.h',
+                'sys/dev/xilinx/xlnx_nwl_pcib.h',
             ]
         )
         self.addCPUDependentFreeBSDSourceFiles(
@@ -3106,6 +3143,13 @@ class pci(builder.Module):
             [ 'powerpc' ],
             [
                 'sys/powerpc/platform_mpc85xx.c',
+            ],
+            mm.generator['source']()
+        )
+        self.addCPUDependentRTEMSSourceFiles(
+            [ 'aarch64' ],
+            [
+                'sys/dev/xilinx/xlnx_nwl_pcib.c',
             ],
             mm.generator['source']()
         )
@@ -5893,6 +5937,8 @@ class tests(builder.Module):
         self.addTest(mm.generator['test']('log01', ['test_main']))
         self.addTest(mm.generator['test']('rcconf01', ['test_main']))
         self.addTest(mm.generator['test']('rcconf02', ['test_main'],
+                                          extraLibs = ['ftpd']))
+        self.addTest(mm.generator['test']('rcconf03', ['test_main'],
                                           extraLibs = ['ftpd']))
         self.addTest(mm.generator['test']('cdev01', ['test_main', 'test_cdev']))
         self.addTest(mm.generator['test']('pf01', ['test_main'],
